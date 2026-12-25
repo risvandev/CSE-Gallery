@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CSE-B Class Moments</title>
+    <meta name="google-site-verification" content="ocIOVZe3l3sNdnDfLVN2NRpcLTvCQXF1MY37V4slakk" />
     <link rel="canonical" href="https://csegallery.vercel.app/">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png">
@@ -803,6 +804,24 @@
             </svg>
         </button>
 
+        <!-- Previous / Next -->
+        <button id="lightboxPrevBtn"
+            class="absolute bottom-8 left-[calc(50%-60px)] sm:bottom-auto sm:left-6 sm:top-1/2 sm:-translate-y-1/2 text-white/80 hover:text-white bg-black/40 hover:bg-black/60 p-2.5 rounded-full backdrop-blur-sm transition-colors cursor-pointer z-10"
+            aria-label="Previous photo">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+        </button>
+        <button id="lightboxNextBtn"
+            class="absolute bottom-8 right-[calc(50%-60px)] sm:bottom-auto sm:right-6 sm:top-1/2 sm:-translate-y-1/2 text-white/80 hover:text-white bg-black/40 hover:bg-black/60 p-2.5 rounded-full backdrop-blur-sm transition-colors cursor-pointer z-10"
+            aria-label="Next photo">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+        </button>
+
         <!-- Centered Zoom Container -->
         <div id="lightboxContent"
             class="flex flex-col items-center max-w-[95vw] max-h-[92vh] transform scale-75 opacity-0 transition-all duration-300 ease-out select-none">
@@ -1382,10 +1401,52 @@
         }
 
         // --- Image Zoom Lightbox Preview ---
-        function openLightbox(moment) {
-            if (!moment || !moment.url) return;
-            lightboxImg.src = moment.url;
+        const lightboxPrevBtn = document.getElementById('lightboxPrevBtn');
+        const lightboxNextBtn = document.getElementById('lightboxNextBtn');
+        let lightboxMoment = null;
+
+        function isLightboxOpen() {
+            return imageLightboxModal.classList.contains('opacity-100');
+        }
+
+        // Fills the viewer with one photo: its thumbnail straight away, then the full-size version
+        function showInLightbox(moment) {
+            lightboxMoment = moment;
+            const index = cachedMoments.findIndex(m => m.id === moment.id);
+            const thumb = galleryGrid.children[index]?.querySelector('img');
+
             lightboxImg.alt = moment.name || 'Moment';
+            if (thumb && thumb.naturalWidth) {
+                // Same size as the full photo will have, so nothing jumps when it arrives
+                const maxHeight = window.innerWidth >= 768 ? 84 : 80;
+                lightboxImg.style.width = `min(92vw, calc(${maxHeight}vh * ${thumb.naturalWidth / thumb.naturalHeight}))`;
+                lightboxImg.style.visibility = '';
+                lightboxImg.src = thumb.currentSrc || thumb.src;
+            } else {
+                // Never leave the previous photo on screen
+                lightboxImg.style.visibility = 'hidden';
+                lightboxImg.removeAttribute('src');
+            }
+
+            const full = new Image();
+            const showFull = () => {
+                if (lightboxMoment !== moment) return; // already moved on to another photo
+                lightboxImg.src = moment.url;
+                lightboxImg.style.width = '';
+                lightboxImg.style.visibility = '';
+            };
+            full.src = moment.url;
+            full.decode().then(() => {
+                showFull();
+                // Have the neighbours ready for the next tap
+                if (lightboxMoment === moment && cachedMoments.length > 1) {
+                    [1, -1].forEach(step => { new Image().src = neighbour(step).url; });
+                }
+            }, showFull);
+
+            const single = cachedMoments.length < 2;
+            lightboxPrevBtn.classList.toggle('hidden', single);
+            lightboxNextBtn.classList.toggle('hidden', single);
 
             if (moment.name) {
                 lightboxTitle.textContent = moment.name;
@@ -1400,6 +1461,22 @@
             } else {
                 lightboxAuthor.classList.add('hidden');
             }
+        }
+
+        // Wraps around at both ends
+        function neighbour(step) {
+            const index = cachedMoments.findIndex(m => m.id === lightboxMoment.id);
+            const count = cachedMoments.length;
+            return cachedMoments[(Math.max(index, 0) + step + count) % count];
+        }
+
+        function stepLightbox(step) {
+            if (isLightboxOpen() && cachedMoments.length > 1) showInLightbox(neighbour(step));
+        }
+
+        function openLightbox(moment) {
+            if (!moment || !moment.url) return;
+            showInLightbox(moment);
 
             // Reset initial zoom animation state
             lightboxContent.classList.remove('scale-100', 'opacity-100');
@@ -1849,13 +1926,31 @@
 
         if (imageLightboxModal) {
             imageLightboxModal.addEventListener('click', (e) => {
-                if (!e.target.closest('#lightboxMeta')) {
+                if (!e.target.closest('#lightboxMeta, #lightboxPrevBtn, #lightboxNextBtn')) {
                     closeLightbox();
                 }
             });
+
+            lightboxPrevBtn.addEventListener('click', () => stepLightbox(-1));
+            lightboxNextBtn.addEventListener('click', () => stepLightbox(1));
+
+            // Swipe left / right on phones (one finger only, so pinch zoom still works)
+            let swipeStart = null;
+            imageLightboxModal.addEventListener('touchstart', (e) => {
+                swipeStart = e.touches.length === 1 ? e.touches[0] : null;
+            }, { passive: true });
+            imageLightboxModal.addEventListener('touchend', (e) => {
+                if (!swipeStart) return;
+                const dx = e.changedTouches[0].clientX - swipeStart.clientX;
+                const dy = e.changedTouches[0].clientY - swipeStart.clientY;
+                swipeStart = null;
+                if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepLightbox(dx < 0 ? 1 : -1);
+            }, { passive: true });
         }
 
         window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') stepLightbox(-1);
+            if (e.key === 'ArrowRight') stepLightbox(1);
             if (e.key === 'Escape') {
                 const deleteModal = document.getElementById('deleteConfirmModal');
                 if (deleteModal && !deleteModal.classList.contains('hidden')) return;
