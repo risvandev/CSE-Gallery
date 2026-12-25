@@ -1,0 +1,45 @@
+# CSE-B Class Moments
+
+> A shared photo gallery where the CSE-B class keeps its college memories in one place. Anyone can browse the photos; signing in with Google is needed only to upload.
+
+Built and maintained by Muhammed Risvan, a member of the class. It is a class project, not an official college website.
+
+## Domains
+
+The same site is available at two addresses:
+
+- Primary: https://csegallery.vercel.app (permanent address; use this one for links and citations)
+- Temporary: https://gallery.mndo.online (available until September 2027)
+
+The gallery is a separate project from MNDO, the messaging app at https://mndo.online. It only shares the domain name.
+
+## Pages
+
+- [Home](https://csegallery.vercel.app/): introduction, photo count, sign-in and upload
+- [Gallery](https://csegallery.vercel.app/#gallery): all class photos, newest first
+- [About](https://csegallery.vercel.app/about): why the gallery exists and who made it
+- [Privacy Policy](https://csegallery.vercel.app/privacy): what data is used and how to have it removed
+- [Terms of Use](https://csegallery.vercel.app/terms): rules for uploading and removing photos
+
+## How it works
+
+- Viewing: open to everyone, no account needed.
+- Photo viewer: opens photos full size, with next/previous by arrows, swipe or keyboard.
+- Uploading: requires Google sign-in. Images are compressed in the browser before upload.
+- Attribution: each photo shows the name of the person who uploaded it. Uploader email addresses are not shown.
+- Deleting: uploaders can delete their own photo within 1 minute of uploading.
+- Removal requests: after that, use the Report button on the site, which opens WhatsApp.
+
+## Privacy
+
+The photos show real students. Please do not identify people in them, build profiles of them, or use the photos for face recognition or AI training.
+
+## Technology
+
+- Plain HTML, CSS (Tailwind) and JavaScript, with no frontend framework
+- Supabase for the database, photo storage and Google sign-in
+- Hosted on Vercel
+
+## Source code
+
+- [GitHub repository](https://github.com/risvandev/CSE-Gallery)
