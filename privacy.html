@@ -5,11 +5,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Privacy Policy | CSE-B Class Moments</title>
+    <link rel="canonical" href="https://csegallery.vercel.app/privacy">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <!-- media swap: a slow font server must never block the page from showing -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <style>
         body {
             font-family: 'Inter', sans-serif;
@@ -18,6 +20,8 @@
             min-height: 100dvh;
         }
     </style>
+    <!-- Built from the Tailwind classes in these pages: run "npm run css" after changing any -->
+    <link rel="stylesheet" href="/assets/styles.css">
 </head>
 
 <body class="text-[#1a1a1a] flex flex-col justify-between">
@@ -96,8 +100,8 @@
 
     <!-- Footer -->
     <footer class="min-h-[56px] py-3 border-t border-[#deddd7] flex items-center justify-center text-center px-6 text-xs text-[#7a7a7a]">
-        <span>© 2026 CSE-B Class Moments • <a href="https://gallery.mndo.online"
-                class="underline">gallery.mndo.online</a></span>
+        <span>© 2026 CSE-B Class Moments • <a href="https://csegallery.vercel.app"
+                class="underline">csegallery.vercel.app</a></span>
     </footer>
 
 </body>

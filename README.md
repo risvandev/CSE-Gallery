@@ -37,3 +37,7 @@ A simple, lightweight place for our class to share and look back at our college 
    npm start
    ```
 3. Open `http://localhost:5500` in your browser.
+
+Step 1 is optional: without a `.env`, the local server uses the live site's public config, so uploads and deletes affect the real gallery.
+
+After changing Tailwind classes in any page, run `npm run css` and commit `assets/styles.css`.

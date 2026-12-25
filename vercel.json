@@ -1,5 +1,18 @@
 {
   "cleanUrls": true,
+  "images": {
+    "sizes": [384, 640],
+    "qualities": [75],
+    "formats": ["image/webp"],
+    "minimumCacheTTL": 604800,
+    "remotePatterns": [
+      {
+        "protocol": "https",
+        "hostname": "zvijyyxdgujxlqlefowd.supabase.co",
+        "pathname": "/storage/v1/object/public/class-moments/**"
+      }
+    ]
+  },
   "headers": [
     {
       "source": "/assets/(.*)",
@@ -7,6 +20,15 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/assets/styles.css",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
         }
       ]
     },

@@ -3,7 +3,8 @@
 
 export default function handler(req, res) {
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    // Public values that only change on redeploy, which also clears Vercel's edge cache
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=86400');
 
     const key = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '';
 
@@ -12,7 +13,7 @@ export default function handler(req, res) {
         publishableKey: key,
         anonKey: key, // Backward-compatibility
         storageBucket: process.env.SUPABASE_STORAGE_BUCKET || 'class-moments',
-        productionDomain: process.env.PRODUCTION_DOMAIN || 'https://gallery.mndo.online'
+        productionDomain: process.env.PRODUCTION_DOMAIN || 'https://csegallery.vercel.app'
     };
 
     res.status(200).json(config);

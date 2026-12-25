@@ -31,7 +31,21 @@ const MIME_TYPES = {
     '.ico': 'image/x-icon'
 };
 
-const server = http.createServer((req, res) => {
+// Without a local .env, use the live site's public browser config (no secrets in it).
+// Note: uploads and deletes made locally then affect the real gallery.
+const LIVE_CONFIG_URL = 'https://csegallery.vercel.app/api/config';
+let liveConfig = null;
+
+async function getLiveConfig() {
+    if (!liveConfig) {
+        const response = await fetch(LIVE_CONFIG_URL, { signal: AbortSignal.timeout(8000) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        liveConfig = await response.json();
+    }
+    return liveConfig;
+}
+
+const server = http.createServer(async (req, res) => {
     const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
     let pathname = parsedUrl.pathname;
 
@@ -40,13 +54,20 @@ const server = http.createServer((req, res) => {
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         const key = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '';
-        const config = {
+        let config = {
             url: process.env.SUPABASE_URL || '',
             publishableKey: key,
             anonKey: key, // Backward-compatibility
             storageBucket: process.env.SUPABASE_STORAGE_BUCKET || 'class-moments',
-            productionDomain: process.env.PRODUCTION_DOMAIN || 'https://gallery.mndo.online'
+            productionDomain: process.env.PRODUCTION_DOMAIN || 'https://csegallery.vercel.app'
         };
+        if (!config.url) {
+            try {
+                config = await getLiveConfig();
+            } catch (err) {
+                console.warn('Could not load config from the live site:', err.message);
+            }
+        }
         res.writeHead(200);
         res.end(JSON.stringify(config));
         return;
@@ -97,7 +118,7 @@ const server = http.createServer((req, res) => {
         const contentType = MIME_TYPES[ext] || 'application/octet-stream';
         const headers = { 'Content-Type': contentType };
 
-        if (pathname.startsWith('/assets/')) {
+        if (pathname.startsWith('/assets/') && ext !== '.css') {
             headers['Cache-Control'] = 'public, max-age=86400, stale-while-revalidate=604800';
         }
 
@@ -111,8 +132,8 @@ server.listen(PORT, () => {
     console.log(`\n======================================================`);
     console.log(`  Class Moments Gallery Server Running`);
     console.log(`  Local URL:   http://localhost:${PORT}`);
-    console.log(`  Production:  ${process.env.PRODUCTION_DOMAIN || 'https://gallery.mndo.online'}`);
-    console.log(`  Environment: .env (Frontend has zero hardcoded keys)`);
+    console.log(`  Production:  ${process.env.PRODUCTION_DOMAIN || 'https://csegallery.vercel.app'}`);
+    console.log(`  Environment: ${process.env.SUPABASE_URL ? '.env / system variables' : 'live site config (uploads go to the REAL gallery)'}`);
     console.log(`======================================================\n`);
 });
 

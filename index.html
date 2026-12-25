@@ -5,15 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CSE-B Class Moments</title>
+    <link rel="canonical" href="https://csegallery.vercel.app/">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
     <link rel="preload" as="image" href="/assets/logo-v2.png" fetchpriority="high">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script
-        src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <!-- media swap: a slow font server must never block the page from showing -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <style>
         body {
             font-family: 'Inter', sans-serif;
@@ -43,8 +43,50 @@
             border-radius: 4px;
         }
 
+        /* Each track holds two identical sets, so moving by half its height loops seamlessly.
+           Durations keep the original speeds (28 / 25 / 23 px per second). */
+        @keyframes column-scroll {
+            to {
+                transform: translate3d(0, -50%, 0);
+            }
+        }
+
         .col-track {
+            animation: column-scroll 36.5s linear infinite;
             will-change: transform;
+        }
+
+        #colTrack2 {
+            animation-duration: 41.7s;
+            animation-direction: reverse;
+        }
+
+        #colTrack3 {
+            animation-duration: 44.4s;
+        }
+
+        @media (min-width: 768px) {
+            .col-track {
+                animation-duration: 58s;
+            }
+
+            #colTrack2 {
+                animation-duration: 66.6s;
+            }
+
+            #colTrack3 {
+                animation-duration: 70.6s;
+            }
+        }
+
+        /* Home is fully covered while the gallery is open: stop painting and animating it */
+        body.gallery-open > main {
+            visibility: hidden;
+        }
+
+        body.gallery-open .col-track,
+        body.gallery-open .mobile-diagonal {
+            animation-play-state: paused;
         }
 
         @keyframes diagonal-shift {
@@ -299,11 +341,14 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
+            .col-track,
             .mobile-diagonal {
                 animation: none;
             }
         }
     </style>
+    <!-- Built from the Tailwind classes in these pages: run "npm run css" after changing any -->
+    <link rel="stylesheet" href="/assets/styles.css">
 </head>
 
 <body class="m-0 p-0 overflow-hidden flex flex-col text-[#1a1a1a]">
@@ -878,6 +923,56 @@
             return null;
         }
 
+        // Resolves once sign-in state is known (or startup failed), so early clicks can wait for it
+        let markStartupDone;
+        const startupDone = new Promise(resolve => { markStartupDone = resolve; });
+        const waitForStartup = () => Promise.race([startupDone, new Promise(r => setTimeout(r, 8000))]);
+
+        // The Supabase script is deferred; deferred scripts have run by DOMContentLoaded
+        const scriptsReady = new Promise(resolve => {
+            if (document.readyState !== 'loading') resolve();
+            else document.addEventListener('DOMContentLoaded', resolve, { once: true });
+        });
+
+        // Only uploaders need the compression library, so load it when the upload window opens
+        let compressorPromise = null;
+        function loadCompressor() {
+            if (!compressorPromise) {
+                compressorPromise = new Promise(resolve => {
+                    const s = document.createElement('script');
+                    s.src = 'https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js';
+                    s.onload = resolve;
+                    s.onerror = () => { compressorPromise = null; resolve(); };
+                    document.head.appendChild(s);
+                    setTimeout(resolve, 6000); // give up waiting; the canvas fallback takes over
+                });
+            }
+            return compressorPromise;
+        }
+
+        // Small resized copy from Vercel's image optimizer (allowed widths are in vercel.json)
+        function thumbUrl(url, width) {
+            return `/_vercel/image?url=${encodeURIComponent(url)}&w=${width}&q=75`;
+        }
+
+        function setThumb(im, url, widths, sizes) {
+            // Local server, demo photos or optimizer quota reached: use the original photo
+            im.onerror = () => {
+                im.onerror = null;
+                im.removeAttribute('srcset');
+                im.src = url;
+            };
+            if (!url.startsWith('https://')) {
+                im.src = url;
+                return;
+            }
+            if (sizes) {
+                im.sizes = sizes;
+                im.srcset = widths.map(w => `${thumbUrl(url, w)} ${w}w`).join(', ');
+            }
+            im.src = thumbUrl(url, widths[0]);
+        }
+
         function isSupabaseReady() {
             return Boolean(supabaseClient);
         }
@@ -982,19 +1077,17 @@
 
         // --- Google Sign-in Handler ---
         async function signInWithGoogle() {
+            await waitForStartup();
             if (!isSupabaseReady()) {
                 alert("Supabase is not connected yet. Please configure your .env file and restart the server.");
                 return;
             }
-            const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-            const redirectUrl = isLocal
-                ? window.location.origin
-                : (appConfig?.productionDomain || 'https://gallery.mndo.online');
-
+            // Return to whichever address the visitor is using. Each one must be listed in
+            // Supabase > Authentication > URL Configuration > Redirect URLs.
             const { error } = await supabaseClient.auth.signInWithOAuth({
                 provider: 'google',
                 options: {
-                    redirectTo: redirectUrl
+                    redirectTo: window.location.origin + '/' // the slash is needed to match "https://site/**"
                 }
             });
             if (error) {
@@ -1043,7 +1136,8 @@
                 try {
                     const { data, error } = await supabaseClient
                         .from('moments')
-                        .select('*')
+                        // Name the columns: '*' would also send every uploader's email to visitors
+                        .select('id, image_url, title, user_name, user_id, created_at, file_path')
                         .order('created_at', { ascending: false });
                     if (error) throw error;
                     const moments = data.map(m => ({
@@ -1079,9 +1173,25 @@
 
         async function reloadMoments(forceRefresh = false) {
             cachedMoments = await fetchMoments(forceRefresh);
+            renderMoments();
+        }
+
+        // Rebuild photo elements only when the photos or the signed-in user actually changed
+        let renderedPhotos = null;
+        let renderedGallery = null;
+
+        function renderMoments() {
             updateStats();
-            updateMasonryCards();
-            renderGallery();
+            const photos = JSON.stringify(cachedMoments);
+            if (photos !== renderedPhotos) {
+                renderedPhotos = photos;
+                updateMasonryCards();
+            }
+            const gallery = (currentUser?.id || '') + photos;
+            if (gallery !== renderedGallery) {
+                renderedGallery = gallery;
+                renderGallery();
+            }
         }
 
         function updateStats() {
@@ -1116,7 +1226,7 @@
                 const fill = (slot, m) => {
                     slot.textContent = '';
                     const im = document.createElement('img');
-                    im.src = m.url;              // DOM, never innerHTML: captions/URLs can contain HTML
+                    setThumb(im, m.url, [384]);  // DOM, never innerHTML: captions/URLs can contain HTML
                     im.alt = m.name || '';
                     im.className = 'w-full h-full object-cover opacity-20 md:opacity-35';
                     im.decoding = 'async';
@@ -1231,6 +1341,7 @@
                 `;
             }
 
+            renderedGallery = null; // the button now says "Deleting...", so redraw even if deletion fails
             try {
                 if (isSupabaseReady() && currentUser) {
                     // 1. Remove file from storage bucket (checks filePath or extracts from image_url)
@@ -1341,9 +1452,12 @@
                 });
 
                 const imageEl = document.createElement('img');
-                imageEl.src = img.url;
                 imageEl.alt = img.name;
-                imageEl.loading = 'lazy';
+                imageEl.loading = 'lazy'; // must be set before src
+                // Reserve space until loaded; with zero height every photo counts as on screen and loads at once
+                imageEl.style.aspectRatio = 'auto 3 / 4';
+                setThumb(imageEl, img.url, [384, 640],
+                    '(min-width: 1280px) 17vw, (min-width: 1024px) 20vw, (min-width: 768px) 25vw, (min-width: 640px) 33vw, 50vw');
                 imageEl.className = 'w-full h-auto block transition-transform duration-300 group-hover:scale-[1.02]';
 
                 // Check 1-minute delete window
@@ -1399,14 +1513,35 @@
             }
         }
 
+        // The gallery lives at /#gallery so the phone's Back button closes it
+        let galleryOpenedHere = false;
+
+        function syncGalleryToUrl() {
+            const open = location.hash === '#gallery';
+            if (!open) {
+                closeLightbox();
+                galleryOpenedHere = false;
+            }
+            galleryView.classList.toggle('hidden', !open);
+            document.body.classList.toggle('gallery-open', open);
+        }
+
         function showGallery() {
-            renderGallery();
-            galleryView.classList.remove('hidden');
+            if (location.hash !== '#gallery') {
+                history.pushState(null, '', '#gallery');
+                galleryOpenedHere = true;
+            }
+            syncGalleryToUrl();
         }
 
         function hideGallery() {
-            closeLightbox();
-            galleryView.classList.add('hidden');
+            if (galleryOpenedHere) {
+                galleryOpenedHere = false; // a double tap must not go back twice
+                history.back(); // popstate closes it
+            } else {
+                history.replaceState(null, '', location.pathname);
+                syncGalleryToUrl();
+            }
         }
 
         // --- Upload Flow & Auth Gate ---
@@ -1418,8 +1553,10 @@
             return true;
         }
 
-        function openModal() {
+        async function openModal() {
+            await waitForStartup();
             if (!checkAuthBeforeUpload()) return;
+            loadCompressor();
             uploadModal.classList.remove('hidden');
         }
 
@@ -1459,14 +1596,16 @@
                 return;
             }
 
-            // If the library failed to load (blocked CDN, offline), use the old canvas method
-            if (typeof imageCompression === 'undefined') {
-                return handleFileFallback(file);
-            }
-
             const status = document.getElementById('compressStatus');
             const sizeInfo = document.getElementById('sizeInfo');
             status.classList.remove('hidden');
+            await loadCompressor();
+
+            // If the library failed to load (blocked CDN, offline), use the old canvas method
+            if (typeof imageCompression === 'undefined') {
+                status.classList.add('hidden');
+                return handleFileFallback(file);
+            }
 
             try {
                 // Preserve PNG/WebP so transparent backgrounds don't turn black
@@ -1665,6 +1804,7 @@
         closeUploadModal.addEventListener('click', closeModal);
         viewBtn.addEventListener('click', showGallery);
         backBtn.addEventListener('click', hideGallery);
+        window.addEventListener('popstate', syncGalleryToUrl);
 
         if (googleSignInBtn) googleSignInBtn.addEventListener('click', signInWithGoogle);
         if (modalGoogleSignInBtn) modalGoogleSignInBtn.addEventListener('click', () => {
@@ -1761,75 +1901,23 @@
             handleFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
         });
 
-        // --- Continuous Smooth Scroll Engine (Lag-Free & Zero-Jump) ---
-        const track1 = document.getElementById('colTrack1');
-        const track2 = document.getElementById('colTrack2');
-        const track3 = document.getElementById('colTrack3');
-
-        let pos1 = 0;
-        let pos2 = 0;
-        let pos3 = 0;
-        let lastTimestamp = performance.now();
-
-        const speed1 = 28; // Col 1: Up (px/s)
-        const speed2 = 25; // Col 2: Down (px/s)
-        const speed3 = 23; // Col 3: Up (px/s)
-
-        function getTrackHalfHeight(track) {
-            if (!track || !track.firstElementChild) return 1624;
-            return track.firstElementChild.offsetHeight || 1624;
-        }
-
-        function runScrollLoop(timestamp) {
-            let dt = (timestamp - lastTimestamp) / 1000;
-            lastTimestamp = timestamp;
-
-            if (dt > 0.05 || dt < 0) dt = 0.016;
-
-            const h1 = getTrackHalfHeight(track1);
-            const h2 = getTrackHalfHeight(track2);
-            const h3 = getTrackHalfHeight(track3);
-
-            // Column 1: Smooth Upward Scroll
-            pos1 = (pos1 + speed1 * dt) % h1;
-            track1.style.transform = `translate3d(0, -${pos1.toFixed(2)}px, 0)`;
-
-            // Column 2: Smooth Downward Scroll
-            pos2 = pos2 - speed2 * dt;
-            if (pos2 < 0) pos2 += h2;
-            track2.style.transform = `translate3d(0, -${pos2.toFixed(2)}px, 0)`;
-
-            // Column 3: Smooth Upward Scroll
-            pos3 = (pos3 + speed3 * dt) % h3;
-            track3.style.transform = `translate3d(0, -${pos3.toFixed(2)}px, 0)`;
-
-            requestAnimationFrame(runScrollLoop);
-        }
-
-        // Avoid tab-switch leap
-        document.addEventListener('visibilitychange', () => {
-            if (!document.hidden) {
-                lastTimestamp = performance.now();
-            }
-        });
-
         // --- Initial Startup & Auth Hydration ---
         async function initApp() {
+            syncGalleryToUrl();
+
             // Instant render from session cache (0ms paint on back-navigation or refresh)
             try {
                 const cachedRaw = sessionStorage.getItem(MOMENTS_CACHE_KEY);
                 if (cachedRaw) {
                     cachedMoments = JSON.parse(cachedRaw);
-                    updateStats();
-                    updateMasonryCards();
-                    renderGallery();
+                    renderMoments();
                 }
             } catch (e) {
                 // Ignore parse notice
             }
 
             // Load environment configuration dynamically from /api/config (.env)
-            appConfig = await fetchAppConfig();
+            [appConfig] = await Promise.all([fetchAppConfig(), scriptsReady]);
 
             if (appConfig && typeof window.supabase !== 'undefined') {
                 try {
@@ -1843,10 +1931,12 @@
                     currentUser = session?.user || null;
                     updateAuthUI();
 
-                    supabaseClient.auth.onAuthStateChange(async (event, session) => {
+                    // Photos are the same for everyone, so signing in or out needs no refetch,
+                    // only a redraw for the delete buttons and "Your uploads"
+                    supabaseClient.auth.onAuthStateChange((event, session) => {
                         currentUser = session?.user || null;
                         updateAuthUI();
-                        await reloadMoments(true);
+                        renderMoments();
                     });
 
                     setupRealtimeListener();
@@ -1857,8 +1947,8 @@
                 console.info('Running in local demo mode. Configure your .env file to enable live database & Google Auth.');
             }
 
+            markStartupDone();
             await reloadMoments();
-            requestAnimationFrame(runScrollLoop);
         }
 
         initApp();
