@@ -2,7 +2,10 @@
 
 A simple, lightweight place for our class to share and look back at our college moments together.
 
-Live site: [gallery.mndo.online](https://gallery.mndo.online)
+**Live site:**
+
+- **Primary:** [csegallery.vercel.app](https://csegallery.vercel.app)
+- **Temporary:** [gallery.mndo.online](https://gallery.mndo.online) (available until September 2027)
 
 ---
 
